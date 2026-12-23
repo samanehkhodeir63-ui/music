@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🎵 موزیک پلیر</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
+
+  body {
+    min-height: 100vh;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+  }
+
+  .player {
+    background: rgba(255,255,255,0.1);
+    backdrop-filter: blur(20px);
+    border-radius: 25px;
+    padding: 30px;
+    width: 100%;
+    max-width: 450px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+    border: 1px solid rgba(255,255,255,0.2);
+  }
+
+  .cover {
+    width: 200px; height: 200px;
+    margin: 0 auto 20px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #f093fb, #f5576c);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 80px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+    transition: transform 0.3s;
+  }
+
+  .cover.playing { animation: spin 8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .song-title { color:#fff; text-align:center; font-size:18px; margin-bottom:5px; font-weight:600; }
+  .song-artist { color:rgba(255,255,255,0.7); text-align:center; font-size:14px; margin-bottom:20px; }
+
+  .progress-container {
+    width:100%; height:6px;
+    background:rgba(255,255,255,0.2);
+    border-radius:3px; cursor:pointer; margin-bottom:10px;
+  }
+  .progress {
+    height:100%; width:0%;
+    background:linear-gradient(90deg,#f093fb,#f5576c);
+    border-radius:3px; transition:width 0.1s;
+  }
+
+  .time { display:flex; justify-content:space-between; color:rgba(255,255,255,0.7); font-size:12px; margin-bottom:20px; }
+
+  .controls { display:flex; justify-content:center; align-items:center; gap:15px; margin-bottom:20px; }
+
+  .btn {
+    width:50px; height:50px; border-radius:50%; border:none;
+    background:rgba(255,255,255,0.2); color:#fff; font-size:20px;
+    cursor:pointer; transition:all 0.3s;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .btn:hover { background:rgba(255,255,255,0.35); transform:scale(1.1); }
+  .btn:active { transform:scale(0.95); }
+  .btn.play {
+    width:65px; height:65px; font-size:26px;
+    background:linear-gradient(135deg,#f093fb,#f5576c);
+    box-shadow:0 5px 20px rgba(245,87,108,0.5);
+  }
+
+  .playlist { max-height:180px; overflow-y:auto; margin-bottom:15px; }
+  .playlist::-webkit-scrollbar { width:5px; }
+  .playlist::-webkit-scrollbar-thumb { background:rgba(255,255,255,0.3); border-radius:3px; }
+
+  .playlist-item {
+    padding:10px 15px; color:#fff;
+    background:rgba(255,255,255,0.05);
+    border-radius:10px; margin-bottom:8px;
+    cursor:pointer; transition:all 0.3s;
+    display:flex; align-items:center; gap:10px; font-size:14px;
+  }
+  .playlist-item:hover { background:rgba(255,255,255,0.15); }
+  .playlist-item.active { background:rgba(245,87,108,0.4); }
+  .playlist-item .icon { font-size:16px; }
+
+  .volume-container { display:flex; align-items:center; gap:10px; color:#fff; margin-bottom:15px; }
+  .volume-container input { flex:1; accent-color:#f5576c; }
+
+  .status {
+    text-align:center; color:#fff; font-size:13px;
+    padding:12px; background:rgba(255,255,255,0.1);
+    border-radius:12px; margin-bottom:15px;
+    line-height:1.7;
+  }
+  .status.hidden { display:none; }
+</style>
+</head>
+<body>
+
+<div class="player">
+  <div class="cover" id="cover">🎵</div>
+  <div class="song-title" id="title">هیچ آهنگی انتخاب نشده</div>
+  <div class="song-artist" id="artist">برای شروع روی ▶ کلیک کنید</div>
+
+  <div class="progress-container" id="progressContainer">
+    <div class="progress" id="progress"></div>
+  </div>
+  <div class="time">
+    <span id="currentTime">0:00</span>
+    <span id="duration">0:00</span>
+  </div>
+
+  <div class="controls">
+    <button class="btn" id="prevBtn">⏮</button>
+    <button class="btn play" id="playBtn">▶</button>
+    <button class="btn" id="nextBtn">⏭</button>
+  </div>
+
+  <div class="volume-container">
+    <span>🔊</span>
+    <input type="range" id="volume" min="0" max="1" step="0.01" value="0.7">
+  </div>
+
+  <div class="playlist" id="playlist"></div>
+
+  <div class="status" id="status">
+    💡 برای شروع، روی دکمه <b>▶</b> کلیک کنید.<br>
+    مرورگر از شما اجازه دسترسی به موسیقی‌ها را می‌خواهد.
+  </div>
+</div>
+
+<audio id="audio"></audio>
+
+<script>
+const audio = document.getElementById('audio');
+const playBtn = document.getElementById('playBtn');
+const prevBtn = document.getElementById('prevBtn');
+const nextBtn = document.getElementById('nextBtn');
+const progress = document.getElementById('progress');
+const progressContainer = document.getElementById('progressContainer');
+const currentTimeEl = document.getElementById('currentTime');
+const durationEl = document.getElementById('duration');
+const titleEl = document.getElementById('title');
+const artistEl = document.getElementById('artist');
+const cover = document.getElementById('cover');
+const playlistEl = document.getElementById('playlist');
+const volumeEl = document.getElementById('volume');
+const statusEl = document.getElementById('status');
+
+let songs = [];
+let currentIndex = 0;
+let isPlaying = false;
+let permissionGranted = false;
+
+// ==========================================
+// 🔐 درخواست اجازه از کاربر (هنگام کلیک روی ▶)
+// ==========================================
+async function requestPermission() {
+  try {
+    // این تابع یک پنجره امنیتی مرورگر باز می‌کند و می‌پرسد:
+    // "آیا اجازه می‌دهید به این پوشه/فایل‌ها دسترسی داشته باشم؟"
+    const dirHandle = await window.showDirectoryPicker({
+      mode: 'read',
+      startIn: 'music'
+    });
+
+    // ✅ کاربر اجازه داد → بارگذاری آهنگ‌ها
+    statusEl.textContent = '✅ اجازه داده شد! در حال بارگذاری آهنگ‌ها...';
+    await loadMusicFromDirectory(dirHandle);
+
+    if (songs.length === 0) {
+      statusEl.textContent = '⚠️ هیچ فایل موسیقی در این پوشه پیدا نشد.';
+      titleEl.textContent = 'موسیقی پیدا نشد';
+      artistEl.textContent = 'لطفاً پوشه دیگری انتخاب کنید';
+      return false;
+    }
+
+    permissionGranted = true;
+    statusEl.classList.add('hidden');
+    return true;
+
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      statusEl.innerHTML = '❌ شما اجازه ندادید.<br>برای تلاش دوباره روی ▶ کلیک کنید.';
+      titleEl.textContent = 'اجازه داده نشد';
+      artistEl.textContent = 'دسترسی مسدود شد';
+    } else {
+      statusEl.innerHTML = '⚠️ مرورگر شما از این قابلیت پشتیبانی نمی‌کند.<br>لطفاً از Chrome یا Edge استفاده کنید.';
+      titleEl.textContent = 'خطای مرورگر';
+    }
+    return false;
+  }
+}
+
+// ==========================================
+// 📂 بارگذاری فایل‌های موسیقی از پوشه
+// ==========================================
+async function loadMusicFromDirectory(dirHandle) {
+  songs = [];
+  for await (const entry of dirHandle.values()) {
+    if (entry.kind === 'file' && /\.(mp3|wav|ogg|m4a|flac|aac|opus)$/i.test(entry.name)) {
+      const file = await entry.getFile();
+      const url = URL.createObjectURL(file);
+      const name = file.name.replace(/\.[^.]+$/, '');
+      songs.push({ name, url, artist: 'نامشخص' });
+    }
+  }
+  renderPlaylist();
+}
+
+// ==========================================
+// 📋 رندر لیست پخش
+// ==========================================
+function renderPlaylist() {
+  playlistEl.innerHTML = '';
+  songs.forEach((song, i) => {
+    const item = document.createElement('div');
+    item.className = 'playlist-item' + (i === currentIndex ? ' active' : '');
+    item.innerHTML = `<span class="icon">${i === currentIndex && isPlaying ? '▶' : '♪'}</span><span>${song.name}</span>`;
+    item.onclick = () => {
+      loadSong(i);
+      audio.play();
+    };
+    playlistEl.appendChild(item);
+  });
+}
+
+// ==========================================
+// 🎵 بارگذاری آهنگ
+// ==========================================
+function loadSong(index) {
+  if (index < 0 || index >= songs.length) return;
+  currentIndex = index;
+  audio.src = songs[index].url;
+  titleEl.textContent = songs[index].name;
+  artistEl.textContent = songs[index].artist;
+  renderPlaylist();
+}
+
+// ==========================================
+// ▶️⏸ کلیک روی دکمه پخش
+// ==========================================
+async function togglePlay() {
+  // اگر قبلاً اجازه نگرفته‌ایم → اول اجازه بگیر
+  if (!permissionGranted) {
+    const ok = await requestPermission();
+    if (!ok) return;           // کاربر اجازه نداد → متوقف شو
+
+    // اجازه داده شد → آهنگ اول را بارگذاری و پخش کن
+    loadSong(0);
+    try {
+      await audio.play();
+    } catch (e) {
+      statusEl.classList.remove('hidden');
+      statusEl.textContent = '⚠️ مرورگر اجازه پخش خودکار را نداد. دوباره روی ▶ کلیک کنید.';
+    }
+    return;
+  }
+
+  // اگر اجازه گرفته‌ایم → فقط play/pause
+  if (isPlaying) audio.pause();
+  else audio.play();
+}
+
+// ==========================================
+// رویدادهای پخش
+// ==========================================
+audio.addEventListener('play', () => {
+  isPlaying = true;
+  playBtn.textContent = '⏸';
+  cover.classList.add('playing');
+  renderPlaylist();
+});
+
+audio.addEventListener('pause', () => {
+  isPlaying = false;
+  playBtn.textContent = '▶';
+  cover.classList.remove('playing');
+  renderPlaylist();
+});
+
+playBtn.addEventListener('click', togglePlay);
+
+prevBtn.addEventListener('click', () => {
+  if (songs.length === 0) return;
+  loadSong((currentIndex - 1 + songs.length) % songs.length);
+  audio.play();
+});
+
+nextBtn.addEventListener('click', () => {
+  if (songs.length === 0) return;
+  loadSong((currentIndex + 1) % songs.length);
+  audio.play();
+});
+
+// ==========================================
+// 📊 نوار پیشرفت
+// ==========================================
+audio.addEventListener('timeupdate', () => {
+  if (audio.duration) {
+    const percent = (audio.currentTime / audio.duration) * 100;
+    progress.style.width = percent + '%';
+    currentTimeEl.textContent = formatTime(audio.currentTime);
+    durationEl.textContent = formatTime(audio.duration);
+  }
+});
+
+progressContainer.addEventListener('click', (e) => {
+  const rect = progressContainer.getBoundingClientRect();
+  const percent = (e.clientX - rect.left) / rect.width;
+  if (audio.duration) audio.currentTime = percent * audio.duration;
+});
+
+function formatTime(sec) {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60).toString().padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+// ==========================================
+// 🔁 پخش خودکار آهنگ بعدی
+// ==========================================
+audio.addEventListener('ended', () => {
+  if (songs.length > 0) {
+    loadSong((currentIndex + 1) % songs.length);
+    audio.play();
+  }
+});
+
+// ==========================================
+// 🔊 صدا
+// ==========================================
+volumeEl.addEventListener('input', (e) => audio.volume = e.target.value);
+audio.volume = 0.7;
+</script>
+</body>
+</html>
